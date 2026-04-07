@@ -1,0 +1,94 @@
+# Session Continuity Protocol
+
+<!--
+  Copy this entire section into your project's CLAUDE.md.
+  Replace the placeholder paths below with your actual directories:
+
+  SESSION_LOG_DIR  = where you want daily session logs stored
+                     e.g., ./sessions/ or ~/obsidian-vault/sessions/
+  MEMORY_DIR       = where you want memory files stored
+                     e.g., ./.claude/memory/ or the auto-memory directory
+  ACTIVE_CONTEXT   = path to your active context file
+                     e.g., MEMORY_DIR/active-context.md
+  USER_PROFILE     = path to your user profile file (optional)
+                     e.g., MEMORY_DIR/user-profile.md
+-->
+
+## Session Continuity (Non-Negotiable)
+
+Context must persist continuously, not at session close. Sessions end without warning.
+
+### Continuous Checkpoints (Primary Mechanism)
+
+After completing any significant work milestone, append a checkpoint to today's session log at `SESSION_LOG_DIR/YYYY-MM-DD.md`. Create the file if it doesn't exist (use frontmatter: `date`, `type: session-log`).
+
+**Checkpoint format:**
+
+```
+## HH:MM | Instance | Topic
+Session: <first-8-chars-of-session-transcript-filename>
+- What was done
+- Decisions made / state reached
+- Artifacts: file paths, IDs, URLs, key outputs
+- **Next:** Exact resumption point (not "continue working" but "write tests for auth middleware in test/auth.test.ts")
+```
+
+The `Session:` line links this checkpoint back to the full conversation transcript for on-demand detail retrieval.
+
+**What triggers a checkpoint:**
+- A decision was made
+- A draft or artifact was produced
+- Configuration or setup work was completed
+- Research completed that changes understanding of a problem
+- Significant progress on a multi-step task
+
+**What does NOT trigger a checkpoint:**
+- Quick lookups or single-question answers
+- Casual conversation
+- Reading files without acting on them
+
+**Immediate saves:** When the user makes a decision or gives feedback, save to the relevant memory file immediately, in addition to the checkpoint. Don't defer.
+
+### Session Close (Best Effort Cleanup)
+
+If a natural session ending occurs (user says goodbye, work is done), do a final sweep:
+
+1. Capture any unsaved decisions or corrections to memory files.
+2. Update `ACTIVE_CONTEXT` with new in-flight items, decisions (with dates), resolved/new blockers, and open threads.
+3. Update project context if the conversation revealed new information.
+
+This sweep is a nice-to-have, not the primary persistence mechanism. If the user closes without warning, no context is lost because checkpoints already captured everything important.
+
+## Session Start Protocol
+
+At the start of every interactive conversation:
+
+1. **Read `ACTIVE_CONTEXT`** from the memory directory. This is the high-level "state of play."
+2. **Read today's session log** from `SESSION_LOG_DIR/YYYY-MM-DD.md`. If today's is empty or missing, also read yesterday's. This surfaces what happened since the last interaction.
+3. **Read `USER_PROFILE`** if you maintain one (user preferences, role, expertise).
+4. **For domain-specific work**, read the relevant project context from memory files.
+5. **Check for staleness.** If active context hasn't been updated in 3+ days, note it and flag.
+
+## Work Resumption Protocol
+
+When the user references prior work ("where were we on X," "pull up what we had," "continue the refactor"), this is a **resumption request**, not a general question. Don't search broadly. Follow this sequence:
+
+1. **Check session logs first.** Scan recent session logs for a checkpoint matching the topic. The session log will have the summary and the state reached.
+2. **If the session log has a Session UUID and the summary alone isn't enough** (user wants specific code, draft text, or detailed options), do a **targeted search** on the source transcript:
+   - Use the session log summary to build search terms
+   - One targeted grep, extract the relevant text, present to the user
+   - Do NOT read the entire transcript
+3. **Only if session logs have no match**, fall back to memory files, task outputs, and broader search.
+
+Session logs are the index (what happened). Transcripts are the archive (what was produced). Read the index first.
+
+## Progressive Context Loading
+
+Load context in tiers. Never jump to L3 without checking L1 first.
+
+| Tier | Budget | Content | When |
+|------|--------|---------|------|
+| L0 | ~200 tokens | Active context + user profile | Every session |
+| L1 | ~1-2K tokens | Session logs (today + yesterday) | Any session touching prior work |
+| L2 | ~3-5K tokens | Project-specific context + related memory files | Working on a specific area |
+| L3 | ~5-20K tokens | Full transcripts, deep analysis, raw sources | Deep investigation or synthesis |
